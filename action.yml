@@ -1,0 +1,42 @@
+name: Customer telemetry readiness
+description: Check that a freshly submitted synthetic job is traced from the API to worker completion.
+inputs:
+  submit-url:
+    description: URL that accepts a synthetic job.
+    default: http://127.0.0.1:18042/jobs
+  spans-file:
+    description: Path on the runner to the Collector's newline-delimited OTLP JSON trace file.
+    default: .telemetry/traces.jsonl
+  api-service:
+    description: OpenTelemetry service.name for the API.
+    default: sample-api
+  api-span:
+    description: Name of the API span that accepts the job.
+    default: jobs.submit
+  worker-service:
+    description: OpenTelemetry service.name for the worker.
+    default: sample-worker
+  worker-span:
+    description: Name of the worker span that processes the job.
+    default: jobs.process
+  timeout-seconds:
+    description: Whole seconds allowed for submission and trace export.
+    default: '15'
+outputs:
+  decision:
+    description: Readiness result code, such as ready or split_trace.
+  http-status:
+    description: HTTP status from submission if observed.
+  api-seen:
+    description: Whether the current API span was observed.
+  worker-seen:
+    description: Whether the current worker span was observed.
+  same-trace:
+    description: Whether the observed spans belong to the same trace.
+  parent-matches:
+    description: Whether the API span is the worker span's direct parent.
+  completed:
+    description: Whether the worker span contains job.completed.
+runs:
+  using: node24
+  main: dist/index.js

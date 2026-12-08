@@ -1,0 +1,77 @@
+name: Telemetry readiness
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Verify that the committed action is up to date
+        run: git diff --exit-code -- dist
+      - name: Start the split-trace sample
+        env:
+          DEMO_DROP_TRACE_CONTEXT: '1'
+        run: |
+          mkdir -p .telemetry
+          docker compose up -d --build --wait --wait-timeout 45
+      - name: Probe with propagation disabled
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          spans-file: ${{ github.workspace }}/.telemetry/traces.jsonl
+      - name: Require the split-trace failure
+        env:
+          PROBE_OUTCOME: ${{ steps.broken.outcome }}
+          DECISION: ${{ steps.broken.outputs.decision }}
+          HTTP_STATUS: ${{ steps.broken.outputs.http-status }}
+          API_SEEN: ${{ steps.broken.outputs.api-seen }}
+          WORKER_SEEN: ${{ steps.broken.outputs.worker-seen }}
+          SAME_TRACE: ${{ steps.broken.outputs.same-trace }}
+          COMPLETED: ${{ steps.broken.outputs.completed }}
+        run: |
+          test "$PROBE_OUTCOME" = failure
+          test "$DECISION" = split_trace
+          test "$HTTP_STATUS" = 202
+          test "$API_SEEN" = true
+          test "$WORKER_SEEN" = true
+          test "$SAME_TRACE" = false
+          test "$COMPLETED" = true
+      - name: Enable API to worker trace propagation
+        env:
+          DEMO_DROP_TRACE_CONTEXT: '0'
+        run: docker compose up -d --wait --wait-timeout 45 api
+      - name: Probe with propagation enabled
+        id: fixed
+        uses: ./
+        with:
+          spans-file: ${{ github.workspace }}/.telemetry/traces.jsonl
+      - name: Require end-to-end completion
+        env:
+          DECISION: ${{ steps.fixed.outputs.decision }}
+          HTTP_STATUS: ${{ steps.fixed.outputs.http-status }}
+          SAME_TRACE: ${{ steps.fixed.outputs.same-trace }}
+          PARENT_MATCHES: ${{ steps.fixed.outputs.parent-matches }}
+          COMPLETED: ${{ steps.fixed.outputs.completed }}
+        run: |
+          test "$DECISION" = ready
+          test "$HTTP_STATUS" = 202
+          test "$SAME_TRACE" = true
+          test "$PARENT_MATCHES" = true
+          test "$COMPLETED" = true
+      - if: always()
+        run: docker compose down --volumes

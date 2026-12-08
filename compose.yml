@@ -1,0 +1,44 @@
+x-sample: &sample
+  image: customer-telemetry-sample:local
+  build: ./sample
+  volumes:
+    - jobs:/data
+
+x-sample-env: &sample-env
+  JOBS_DATABASE: /data/jobs.sqlite
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://collector:4318/v1/traces
+
+services:
+  collector:
+    image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector:0.166.0
+    user: '0:0'
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./collector.yml:/etc/otel/config.yaml:ro
+      - ./.telemetry:/out
+  api:
+    <<: *sample
+    command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      <<: *sample-env
+      DEMO_DROP_TRACE_CONTEXT: ${DEMO_DROP_TRACE_CONTEXT:-0}
+    depends_on:
+      collector:
+        condition: service_started
+    ports:
+      - "127.0.0.1:18042:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  worker:
+    <<: *sample
+    command: ["python", "worker.py"]
+    environment: *sample-env
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  jobs:
