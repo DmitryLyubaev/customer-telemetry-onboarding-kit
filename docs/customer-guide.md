@@ -29,7 +29,7 @@ Open the workflow summary and confirm **PASS**, HTTP 202, both spans observed, a
 
 | Summary decision | Check next |
 | --- | --- |
-| `missing_api_span` | Confirm sampling includes the probe, the server span has the expected service, span name and correlation attributes, and the Collector receives and flushes its exports. |
+| `missing_api_span` | First check that the trace file exists on the runner at the configured `spans-file` path. If it is missing, check the Collector's file exporter path and volume mount. If it exists, check that the Collector receives and flushes the API spans, sampling includes the probe, and the span has the expected service, name and correlation attributes. |
 | `missing_worker_span` | Check that the worker consumed the job, carried both correlation attributes, and sent its span to the same Collector output. |
 | `split_trace` or `wrong_parent` | Check that the queue message retains `traceparent` and the worker uses the extracted context when creating the processing span. |
 | `missing_completion` | Check whether processing reached the persisted result and emitted `job.completed` before the span closed. |

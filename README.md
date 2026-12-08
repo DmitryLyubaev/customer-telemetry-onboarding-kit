@@ -27,12 +27,24 @@ npm run probe
 
 The second invocation should exit with code 0 and report `ready`, HTTP 202, a shared trace, matching parent ID, and completion. The workflow asserts both outcomes and keeps the overall CI run green when both are observed.
 
-On Windows with Docker in WSL, run `npm.cmd ci`, `npm.cmd test`, and `npm.cmd run probe` in PowerShell. Create the output directory with `New-Item -ItemType Directory -Force .telemetry`. Use these Compose commands for the two runs.
+On Windows with Docker in WSL, run the broken case from the checkout root in PowerShell.
 
 ```powershell
+npm.cmd ci
+npm.cmd test
+New-Item -ItemType Directory -Force .telemetry
 wsl.exe env DEMO_DROP_TRACE_CONTEXT=1 docker compose up -d --build --wait
-wsl.exe env DEMO_DROP_TRACE_CONTEXT=0 docker compose up -d --wait api
+npm.cmd run probe
 ```
+
+After the probe exits with code 1 and reports `split_trace`, enable propagation and run the probe again.
+
+```powershell
+wsl.exe env DEMO_DROP_TRACE_CONTEXT=0 docker compose up -d --wait api
+npm.cmd run probe
+```
+
+The fixed probe should exit with code 0 and report `ready`.
 
 Run `docker compose down --volumes` (or `wsl.exe docker compose down --volumes`) to stop the sample and remove its disposable job database. The ignored `.telemetry/traces.jsonl` file can be removed once the Collector has stopped.
 
